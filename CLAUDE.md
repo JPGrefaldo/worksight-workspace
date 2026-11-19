@@ -120,6 +120,25 @@ Pulls are fast-forward only. A repo with uncommitted tracked changes is skipped,
 `push: manual` repo that diverged is only reported. A repo whose `origin` does not match
 `repos.json` is skipped.
 
+## Finding things: bin/brain
+
+Search before opening a planning doc, the decision log or a memory file. `bin/brain <question>`
+returns the matching sections as `path:start-end`, ranked. Read only that line range.
+
+```
+bin/brain <question>             add --ticket WOR-1, --area backend|frontend, --kind qa|ticket|review
+bin/brain decisions [question]   decision-log rows; --ticket, --who JP, --since 2026-11-10, --open
+bin/brain usual [question]       standing practices (the feedback memories), by area
+bin/brain ticket WOR-19721       decisions and files that mention a ticket, or a PR number
+```
+
+- It matches words, not meaning. If the first try misses, ask again with the words the document
+  would use, or follow a ticket or PR number from a hit with `bin/brain ticket`.
+- It is read-only and local: the index is a cache in `~/.cache/worksight-brain/`, rebuilt when a
+  source file changes. `--json` gives absolute paths. Limits and the test questions: `brain/README.md`.
+- A miss is not proof that something was never decided. Say "not found by search" and check the
+  ticket folder before concluding.
+
 ## The org: JP's agent company
 
 JP is the CEO and approves every write. A **chief-of-staff** session takes JP's asks, orchestrates

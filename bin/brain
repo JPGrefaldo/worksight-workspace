@@ -1,0 +1,742 @@
+#!/usr/bin/env python3
+"""Local search over the planning docs, the memory files and the workspace notes.
+
+  bin/brain <question>             ranked sections; add --ticket WOR-1, --area backend, --kind qa
+  bin/brain decisions [question]   decision-log rows, newest first, or ranked when a question is given
+  bin/brain usual [question]       "how we usually do it": the feedback memories, grouped by area
+  bin/brain ticket WOR-19721       decisions and the files that mention a ticket or a PR (#14701)
+  bin/brain eval [file]            run the test questions (brain/questions.json) and print hit rates
+  bin/brain stats | build          what is indexed | force a rebuild
+
+It returns the section (file, line range, heading), not the whole file, so only that part needs
+reading. Every result line is `path:start-end`; paths are relative to the folder that holds the
+repos. Add --json for absolute paths.
+
+The index is a cache in ~/.cache/worksight-brain/. It is rebuilt (about a second) whenever a
+source file changes. Markdown in git stays the source of truth. Nothing leaves the machine:
+Python standard library and SQLite FTS5 only, no model, no network.
+
+Ranking = text match (heading and path count more than body)
+          x how many of the question's words the section has
+          x kind (decision and memory records above narrative)
+          x who decided (JP above a lead, above a session's own note)
+          x age (gentle: a newer record wins a tie)
+          x scope (--ticket puts that ticket's records first).
+Records marked superseded or moot are pushed down and labelled.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import date
+
+SCHEMA = 4
+WORKSPACE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "worksight-brain")
+DB = os.path.join(CACHE, "index.db")
+QUESTIONS = os.path.join(WORKSPACE, "brain", "questions.json")
+
+DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")
+TICKET_RE = re.compile(r"\bWOR-\d+\b", re.I)
+PR_RE = re.compile(r"(?<![\w&])#(\d{4,6})\b")
+HEADING_RE = re.compile(r"^(#{1,3})\s+(.*\S)")
+MAX_SECTION = 5000   # characters; longer sections are cut at blank lines
+PIECE = 3500
+
+STOP = set(
+    "a an and are as at be been but by did do does for from had has have how i if in is it its me my "
+    "of on or our so that the their them then there these this those to us was we were what when where "
+    "which who whom why will with would you your should can could about into than any all still get go".split()
+)
+
+# Kind of a narrative file, from its path. First match wins.
+PATH_KINDS = [
+    ("meeting", ("weekly-briefs/", "training-briefs/", "channel-briefs/", "meeting-briefs/", "transcript")),
+    ("qa", ("/qa/", "desk-check", "test-users")),
+    ("runbook", ("runbook", "devex", "rollout", "rollback")),
+    ("review", ("/pr-reviews/",)),
+    ("research", ("/research/",)),
+    ("ticket", ("/jiras/", "anvil-cards/", "/cards/")),
+    ("process", ("/decisions/", "/claude-rules/", "/tooling/", "/jobs/", "/status/")),
+]
+BACKEND = ("rails", "ruby", "rspec", "activerecord", "kafka", "sidekiq", "resolver", ".rb", "db/migrate",
+           "schema.rb", "structure.sql", "postgres", " sql", "engine", "controller", "consumer", "rake ",
+           "backend", "back end", "back-end", "raw_payload", "graphql schema")
+FRONTEND = ("react", ".tsx", ".jsx", "jest", "pilet", "css", "apollo", "browser", "modal", "typescript",
+            "frontend", "front end", "front-end", "playwright", "usestate", "useeffect", "usequery",
+            "screenshot", "a11y", "accessib", " slim", "webpack")
+
+
+def die(msg):
+    print(f"brain: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def load_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        if default is not None:
+            return default
+        raise
+
+
+# ---------------------------------------------------------------- where the files are
+
+def layout():
+    """Same resolution as bin/sync: workspace.local.json, then GNA_CODE, then the parent folder."""
+    local = load_json(os.path.join(WORKSPACE, "workspace.local.json"), {})
+    root = os.path.abspath(os.path.join(WORKSPACE, os.path.expanduser(local.get("root") or os.environ.get("GNA_CODE") or "..")))
+
+    def repo(name):
+        override = (local.get("paths") or {}).get(name)
+        return os.path.abspath(os.path.join(WORKSPACE, os.path.expanduser(override))) if override else os.path.join(root, name)
+
+    return root, repo
+
+
+def git_files(repo_dir):
+    r = subprocess.run(["git", "-C", repo_dir, "ls-files", "-z", "--", "*.md"], capture_output=True)
+    if r.returncode != 0:
+        return None
+    return [f for f in r.stdout.decode("utf-8", "replace").split("\0") if f]
+
+
+def walk_md(top):
+    out = []
+    for base, dirs, files in os.walk(top):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
+        out += [os.path.relpath(os.path.join(base, f), top) for f in files if f.endswith(".md")]
+    return sorted(out)
+
+
+def git_dates(repo_dir):
+    """Last commit date of every file, from one git log call."""
+    r = subprocess.run(["git", "-C", repo_dir, "-c", "core.quotepath=off", "log", "--format=@@%cs", "--name-only", "--no-renames"],
+                       capture_output=True)
+    dates, cur = {}, ""
+    if r.returncode != 0:
+        return dates
+    for line in r.stdout.decode("utf-8", "replace").split("\n"):
+        if line.startswith("@@"):
+            cur = line[2:]
+        elif line:
+            dates.setdefault(line, cur)
+    return dates
+
+
+def sources():
+    """Yield (source, label, abspath, git_date). label is the path shown in results."""
+    root, repo = layout()
+    pd = repo("worksight-planning-docs")
+    mirrored = set()
+    if os.path.isdir(pd):
+        dates = git_dates(pd)
+        files = git_files(pd)
+        if files is None:
+            files = walk_md(pd)
+        for f in files:
+            if f.startswith("claude-rules/memory/"):
+                mirrored.add(os.path.basename(f))
+            yield "planning", f"worksight-planning-docs/{f}", os.path.join(pd, f), dates.get(f, "")
+    notes = os.path.join(WORKSPACE, "notes")
+    if os.path.isdir(notes):
+        for f in walk_md(notes):
+            yield "notes", f"{os.path.basename(WORKSPACE)}/notes/{f}", os.path.join(notes, f), ""
+    # Auto memory. Files already mirrored into planning-docs claude-rules/memory are skipped, so
+    # each memory is indexed once and a cloud session (which has only the mirror) sees the same set.
+    projects = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
+    if os.path.isdir(projects):
+        for proj in sorted(os.listdir(projects)):
+            if "worksight" not in proj or "worktrees" in proj:
+                continue
+            mem = os.path.join(projects, proj, "memory")
+            if not os.path.isdir(mem):
+                continue
+            for f in sorted(os.listdir(mem)):
+                if f.endswith(".md") and f != "MEMORY.md" and f not in mirrored:
+                    mirrored.add(f)
+                    yield "memory", f"~/.claude/projects/{proj}/memory/{f}", os.path.join(mem, f), ""
+
+
+# ---------------------------------------------------------------- turning files into records
+
+def is_memory(label):
+    return "/memory/" in label and not label.endswith("/MEMORY.md")
+
+
+def kind_of(label):
+    p = "/" + label.lower()
+    for kind, pats in PATH_KINDS:
+        if any(x in p for x in pats):
+            return kind
+    return "note" if "/notes/" in p else "doc"
+
+
+def area_of(text):
+    t = text.lower()
+    be = sum(t.count(w) for w in BACKEND)
+    fe = sum(t.count(w) for w in FRONTEND)
+    if be >= 2 and be >= 1.5 * fe:
+        return "backend"
+    if fe >= 2 and fe >= 1.5 * be:
+        return "frontend"
+    if be >= 2 and fe >= 2:
+        return "fullstack"
+    return "general"
+
+
+def refs_of(label, text):
+    refs = {m.upper() for m in TICKET_RE.findall(text)} | {m.upper() for m in TICKET_RE.findall(label)}
+    refs |= {"#" + m for m in PR_RE.findall(text)}
+    return sorted(refs)
+
+
+def cells_of(line):
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def status_of(text):
+    return "superseded" if re.search(r"\bsuperseded by\b|\bmoot\b|^~~", text, re.I) else "active"
+
+
+def frontmatter(lines):
+    """Return (fields, index of the first line after the frontmatter)."""
+    if not lines or lines[0].strip() != "---":
+        return {}, 0
+    fields = {}
+    for i in range(1, min(len(lines), 60)):
+        if lines[i].strip() == "---":
+            return fields, i + 1
+        m = re.match(r"\s*([A-Za-z_]+):\s*(.*)", lines[i])
+        if m and m.group(2):
+            fields[m.group(1).lower()] = m.group(2).strip().strip("\"'")
+    return {}, 0
+
+
+def split_long(start, lines):
+    """Cut an over-long section into pieces at blank lines outside code fences."""
+    pieces, cur, cur_start, size, fenced = [], [], start, 0, False
+    for offset, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        cur.append(line)
+        size += len(line) + 1
+        if size >= PIECE and not fenced and not line.strip():
+            pieces.append((cur_start, cur))
+            cur, cur_start, size = [], start + offset + 1, 0
+    if cur:
+        if pieces and size < 400:
+            pieces[-1][1].extend(cur)
+        else:
+            pieces.append((cur_start, cur))
+    return pieces
+
+
+def records_of(source, label, text, fdate):
+    """Yield dicts: start, end (1-based lines), heading, body, kind, date, who, status, mtype."""
+    lines = text.split("\n")
+    title = os.path.basename(label)[:-3]
+
+    if is_memory(label):
+        fm, _ = frontmatter(lines)
+        mtype = fm.get("type", "")
+        if not mtype:
+            m = re.search(r"^\s*type:\s*(\w+)", text, re.M)
+            mtype = m.group(1) if m else ""
+        head = fm.get("name", title)
+        if fm.get("description"):
+            head += " — " + fm["description"]
+        yield dict(start=1, end=len(lines), heading=head, body=text, kind="memory", date=fdate, who="", status="active",
+                   mtype=mtype, area=fm.get("area", ""))
+        return
+
+    table = None
+    if label.endswith("decisions/log.md"):
+        table = "decision"
+    elif label.endswith("decisions/open.md"):
+        table = "open"
+    if table:
+        for n, line in enumerate(lines, 1):
+            if not line.startswith("|") or re.match(r"\|\s*(-+|When|#)\s*\|", line):
+                continue
+            c = cells_of(line)
+            if table == "decision" and len(c) >= 6:
+                when, who = c[0], c[1]
+                what = " | ".join(c[2:-3])
+                body = f"{what}\nTicket: {c[-3]}\nRecorded at: {c[-2]}\nSource: {c[-1]}"
+                d = DATE_RE.search(when)
+                yield dict(start=n, end=n, heading=f"Decision {when}, {who}", body=body, kind="decision",
+                           date=d.group(0) if d else fdate, who=who, status=status_of(what), mtype="")
+            elif table == "open" and len(c) >= 6:
+                d = DATE_RE.search(c[1])
+                body = f"{c[2]}\nRecommendation: {c[3]}\nAlternative: {c[4]}\nBlocks: {c[5]}"
+                yield dict(start=n, end=n, heading=f"Open question {c[0]}", body=body, kind="open",
+                           date=d.group(0) if d else fdate, who="", status=status_of(c[2]), mtype="")
+        return
+
+    kind = kind_of(label)
+    trail = [title, "", "", ""]          # file name, then h1, h2, h3
+    sections, cur, cur_start, cur_head, fenced = [], [], 1, title, False
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        m = None if fenced else HEADING_RE.match(line)
+        if m:
+            if cur:
+                sections.append((cur_start, cur, cur_head))
+            level = len(m.group(1))
+            trail[level] = m.group(2).strip("# ").strip()
+            for deeper in range(level + 1, 4):
+                trail[deeper] = ""
+            cur_head = " › ".join(x for x in trail[1:] if x) or title
+            if trail[1] == "" or title.lower() not in cur_head.lower():
+                cur_head = f"{title} › {cur_head}"
+            cur, cur_start = [], n
+        cur.append(line)
+    if cur:
+        sections.append((cur_start, cur, cur_head))
+
+    # A heading with almost nothing under it (it only introduces sub-headings) joins the next section.
+    merged, carry = [], None
+    for start, body_lines, head in sections:
+        if carry:
+            start, body_lines = carry[0], carry[1] + body_lines
+            carry = None
+        if len("\n".join(body_lines[1:]).strip()) < 120 and HEADING_RE.match(body_lines[0]):
+            carry = (start, body_lines)
+            continue
+        merged.append((start, body_lines, head))
+    if carry:
+        merged.append((carry[0], carry[1], sections[-1][2]))
+
+    for start, body_lines, head in merged:
+        body = "\n".join(body_lines)
+        if len(body.strip()) < 20:
+            continue
+        parts = split_long(start, body_lines) if len(body) > MAX_SECTION else [(start, body_lines)]
+        for p_start, p_lines in parts:
+            p_body = "\n".join(p_lines)
+            if len(p_body.strip()) < 20:
+                continue
+            d = DATE_RE.findall(label)
+            parked = re.search(r"/(superseded|archived?|old)[/-]", label.lower())
+            yield dict(start=p_start, end=p_start + len(p_lines) - 1, heading=head, body=p_body, kind=kind,
+                       date=d[-1] if d else fdate, who="", status="superseded" if parked else "active", mtype="")
+
+
+# ---------------------------------------------------------------- the index
+
+def fingerprint(items):
+    h = hashlib.sha1(f"schema {SCHEMA}\n".encode())
+    try:
+        h.update(str(os.stat(os.path.realpath(__file__)).st_mtime_ns).encode())
+    except OSError:
+        pass
+    for _, label, path, _ in items:
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        h.update(f"{label}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def build(items, mark):
+    os.makedirs(CACHE, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=CACHE, suffix=".db")
+    os.close(fd)
+    c = sqlite3.connect(tmp)
+    try:
+        c.execute("create virtual table fts using fts5(heading, path, body, tokenize='porter unicode61')")
+    except sqlite3.OperationalError as e:
+        c.close()
+        os.remove(tmp)
+        die(f"this Python's SQLite has no FTS5 ({e})")
+    c.execute("create table rec(id integer primary key, source, path, abspath, start, end, heading, body, kind, area, date, who, status, mtype, refs)")
+    c.execute("create table mention(rec integer, ref text)")
+    c.execute("create table meta(k primary key, v)")
+    root, _ = layout()
+    for source, label, path, gdate in items:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            fdate = gdate or date.fromtimestamp(os.path.getmtime(path)).isoformat()
+        except OSError:
+            continue
+        for r in records_of(source, label, text, fdate):
+            refs = refs_of(label, r["body"])
+            # An `area:` line in a memory file's frontmatter wins over the keyword guess.
+            area = r.get("area") if r.get("area") in ("backend", "frontend", "fullstack", "general") else area_of(r["heading"] + "\n" + r["body"])
+            cur = c.execute(
+                "insert into rec(source, path, abspath, start, end, heading, body, kind, area, date, who, status, mtype, refs) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (source, label, path, r["start"], r["end"], r["heading"], r["body"], r["kind"], area, r["date"], r["who"], r["status"], r["mtype"], " ".join(refs)))
+            c.execute("insert into fts(rowid, heading, path, body) values(?,?,?,?)", (cur.lastrowid, r["heading"], label, r["body"]))
+            c.executemany("insert into mention values(?,?)", [(cur.lastrowid, x) for x in refs])
+    c.execute("create index mention_ref on mention(ref)")
+    c.executemany("insert into meta values(?,?)", [("fingerprint", mark), ("built", str(int(time.time()))), ("root", root)])
+    c.commit()
+    c.close()
+    os.replace(tmp, DB)
+
+
+def connect(force=False):
+    items = list(sources())
+    if not items:
+        die("no source files found; is worksight-planning-docs cloned next to this repo? (bin/sync status)")
+    mark = fingerprint(items)
+    fresh = False
+    if os.path.exists(DB) and not force:
+        try:
+            c = sqlite3.connect(DB)
+            row = c.execute("select v from meta where k='fingerprint'").fetchone()
+            fresh = bool(row) and row[0] == mark
+            if not fresh:
+                c.close()
+        except sqlite3.DatabaseError:
+            fresh = False
+    if not fresh:
+        build(items, mark)
+        c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+# ---------------------------------------------------------------- search and ranking
+
+def terms_of(question):
+    raw = []
+    for m in re.finditer(r'"([^"]+)"|(\S+)', question):
+        raw.append((m.group(1) or m.group(2).strip(".,;:!?()[]{}`'"), bool(m.group(1))))
+    kept = [w for w, quoted in raw if w and (quoted or w.lower() not in STOP)]
+    if not kept:
+        kept = [w for w, _ in raw if w]
+    out, seen = [], set()
+    for w in kept:
+        phrase = re.sub(r"[^\w]+", " ", w).strip()
+        if phrase and phrase.lower() not in seen:
+            seen.add(phrase.lower())
+            out.append('"%s"' % phrase)
+    return out
+
+
+KIND_WEIGHT = {"decision": 1.35, "memory": 1.25, "open": 1.1}
+
+
+def who_weight(who):
+    w = who.lower()
+    if w.startswith("jp"):
+        return 1.2
+    if "lead" in w:
+        return 1.1
+    if "session" in w or "chief" in w:
+        return 0.9
+    return 1.0
+
+
+def age_weight(d, today):
+    try:
+        age = max(0, (today - date.fromisoformat(d[:10])).days)
+    except ValueError:
+        return 0.85
+    return 0.8 + 0.2 * 0.5 ** (age / 90.0)
+
+
+def search(c, question, limit=8, kinds=None, area=None, ticket=None, source=None, since=None, who=None,
+           per_file=2, text_only=False):
+    terms = terms_of(question)
+    if not terms:
+        return [], 0
+    try:
+        cand = c.execute("select rowid, bm25(fts, 6.0, 3.0, 1.0) from fts where fts match ? order by 2 limit 400",
+                         (" OR ".join(terms),)).fetchall()
+    except sqlite3.OperationalError as e:
+        die(f"could not run that search ({e})")
+    if not cand:
+        return [], 0
+    # How much of the question a record covers. A rare word counts more than a common one.
+    n_rec = c.execute("select count(*) from rec").fetchone()[0]
+    has, weight_sum = {}, 0.0
+    for t in terms:
+        rows = c.execute("select rowid from fts where fts match ?", (t,)).fetchall()
+        if not rows:
+            continue
+        w = math.log(1 + n_rec / len(rows))
+        weight_sum += w
+        for (rid,) in rows:
+            has[rid] = has.get(rid, 0.0) + w
+    ticket_recs = set()
+    if ticket:
+        ticket_recs = {r[0] for r in c.execute("select rec from mention where ref=?", (ticket.upper(),))}
+    today = date.today()
+    scored = []
+    for rid, bm in cand:
+        r = c.execute("select * from rec where id=?", (rid,)).fetchone()
+        if kinds and r["kind"] not in kinds:
+            continue
+        if area and r["area"] != area:
+            continue
+        if source and r["source"] != source:
+            continue
+        if since and r["date"] < since:
+            continue
+        if who and who.lower() not in r["who"].lower():
+            continue
+        text = -bm
+        parts = {"text": round(text, 2)}
+        score = text
+        if not text_only:
+            cover = has.get(rid, 0.0) / weight_sum if weight_sum else 0.0
+            parts["words"] = round(0.35 + 0.65 * cover * cover, 2)
+            parts["kind"] = KIND_WEIGHT.get(r["kind"], 1.0)
+            parts["who"] = who_weight(r["who"]) if r["kind"] == "decision" else 1.0
+            parts["age"] = round(age_weight(r["date"], today), 2)
+            parts["status"] = 0.6 if r["status"] == "superseded" else 1.0
+            parts["scope"] = 1.0
+            if ticket:
+                parts["scope"] = 2.0 if rid in ticket_recs else 0.7
+                if ticket.lower() in r["path"].lower():
+                    parts["scope"] *= 1.3
+            for k in ("words", "kind", "who", "age", "status", "scope"):
+                score *= parts[k]
+        scored.append((score, r, parts))
+    scored.sort(key=lambda x: -x[0])
+    out, per = [], {}
+    for score, r, parts in scored:
+        if per_file and r["kind"] not in ("decision", "open", "memory"):
+            per[r["path"]] = per.get(r["path"], 0) + 1
+            if per[r["path"]] > per_file:
+                continue
+        out.append((score, r, parts))
+        if len(out) >= limit:
+            break
+    return out, len(scored)
+
+
+def snippet(c, question, r, width=260):
+    if r["kind"] in ("decision", "open"):
+        return squeeze(r["body"].split("\n")[0], width + 120)
+    terms = terms_of(question) if question else []
+    if terms:
+        row = c.execute("select snippet(fts, 2, '', '', ' … ', 40) from fts where fts match ? and rowid=?",
+                        (" OR ".join(terms), r["id"])).fetchone()
+        if row and row[0]:
+            return squeeze(row[0], width)
+    body = r["body"]
+    if r["kind"] == "memory":
+        _, after = frontmatter(body.split("\n"))
+        body = "\n".join(body.split("\n")[after:])
+    return squeeze(body, width)
+
+
+def squeeze(text, width):
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= width else text[: width - 1].rstrip() + "…"
+
+
+def where(r):
+    return f"{r['path']}:{r['start']}" + (f"-{r['end']}" if r["end"] != r["start"] else "")
+
+
+def show(c, question, results, total, as_json=False, explain=False):
+    if as_json:
+        print(json.dumps([{
+            "path": r["abspath"], "start": r["start"], "end": r["end"], "kind": r["kind"], "area": r["area"],
+            "date": r["date"], "who": r["who"], "status": r["status"], "heading": r["heading"],
+            "refs": r["refs"].split(), "score": round(score, 2), "snippet": snippet(c, question, r),
+        } for score, r, _ in results], indent=1, ensure_ascii=False))
+        return
+    root = c.execute("select v from meta where k='root'").fetchone()[0]
+    if not results:
+        print("brain: nothing found")
+        return
+    print(f"{len(results)} of {total}{'+' if total >= 400 else ''} matches · paths relative to {root}")
+    for i, (score, r, parts) in enumerate(results, 1):
+        tags = [r["kind"], r["date"], r["area"]]
+        if r["who"]:
+            tags.insert(2, r["who"])
+        if r["status"] != "active":
+            tags.append(r["status"].upper())
+        tickets = [x for x in r["refs"].split() if x.startswith("WOR-")][:3]
+        print(f"\n{i:>2}. " + " · ".join(tags + tickets))
+        print(f"    {where(r)}")
+        if r["kind"] not in ("decision", "open"):
+            print(f"    § {squeeze(r['heading'], 150)}")
+        print(f"    {snippet(c, question, r)}")
+        if explain:
+            print(f"    score {score:.2f} = " + " x ".join(f"{k} {v}" for k, v in parts.items()))
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_search(c, a):
+    question = " ".join(a.words)
+    if not question.strip():
+        die("give a question, or --help")
+    kinds = set(a.kind.split(",")) if a.kind else None
+    results, total = search(c, question, a.limit, kinds, a.area, a.ticket, a.source, a.since, a.who, a.per_file)
+    show(c, question, results, total, a.json, a.explain)
+
+
+def cmd_decisions(c, a):
+    question = " ".join(a.words)
+    kinds = {"decision", "open"} if a.open else {"decision"}
+    if question.strip():
+        results, total = search(c, question, a.limit, kinds, a.area, a.ticket, None, a.since, a.who, 0)
+        show(c, question, results, total, a.json, a.explain)
+        return
+    sql = "select * from rec where kind in (%s)" % ",".join("?" * len(kinds))
+    args = list(kinds)
+    if a.ticket:
+        sql += " and id in (select rec from mention where ref=?)"
+        args.append(a.ticket.upper())
+    if a.since:
+        sql += " and date >= ?"
+        args.append(a.since)
+    if a.who:
+        sql += " and lower(who) like ?"
+        args.append(f"%{a.who.lower()}%")
+    if a.area:
+        sql += " and area=?"
+        args.append(a.area)
+    rows = c.execute(sql + " order by date desc, id desc", args).fetchall()
+    show(c, "", [(0, r, {}) for r in rows[: a.limit]], len(rows), a.json)
+
+
+def cmd_usual(c, a):
+    question = " ".join(a.words)
+    if question.strip():
+        results, total = search(c, question, a.limit, {"memory"}, a.area, None, None, None, None, 0)
+        results = [x for x in results if x[1]["mtype"] in ("feedback", "user", "")]
+        show(c, question, results, total, a.json, a.explain)
+        return
+    sql, args = "select * from rec where kind='memory' and mtype in ('feedback','user')", []
+    if a.area:
+        sql += " and area=?"
+        args.append(a.area)
+    rows = c.execute(sql + " order by area, date desc", args).fetchall()
+    if a.json:
+        show(c, "", [(0, r, {}) for r in rows], len(rows), True)
+        return
+    area = None
+    for r in rows:
+        if r["area"] != area:
+            area = r["area"]
+            print(f"\n{area}")
+        print(f"  {r['date']}  {squeeze(r['heading'], 190)}\n              {r['path']}")
+    print(f"\n{len(rows)} standing practices")
+
+
+def cmd_ticket(c, a):
+    ref = a.ref.upper() if a.ref.upper().startswith("WOR-") else "#" + a.ref.lstrip("#")
+    rows = c.execute("select r.* from rec r join mention m on m.rec=r.id where m.ref=? and r.kind in ('decision','open') order by r.date desc, r.id desc", (ref,)).fetchall()
+    files = c.execute("select r.path, count(*) n, max(r.date) d, min(r.kind) k from rec r join mention m on m.rec=r.id where m.ref=? and r.kind not in ('decision','open') group by r.path order by n desc, d desc limit ?", (ref, a.limit)).fetchall()
+    if a.json:
+        print(json.dumps({"ref": ref, "decisions": [dict(path=r["abspath"], line=r["start"], date=r["date"], who=r["who"], kind=r["kind"], text=r["body"].split("\n")[0]) for r in rows],
+                          "files": [dict(path=f["path"], sections=f["n"], date=f["d"], kind=f["k"]) for f in files]}, indent=1, ensure_ascii=False))
+        return
+    print(f"{ref}: {len(rows)} decision-log and open-question rows")
+    for r in rows[: a.limit]:
+        mark = "" if r["status"] == "active" else " [" + r["status"].upper() + "]"
+        print(f"  {r['date']} {r['kind']}{mark} {r['who']}: {squeeze(r['body'].split(chr(10))[0], 230)}\n      {where(r)}")
+    print("\nFiles that mention it most (sections, last change):")
+    for f in files:
+        print(f"  {f['n']:>3}  {f['d']}  {f['k']:<8} {f['path']}")
+
+
+def cmd_stats(c, a):
+    meta = dict(c.execute("select k, v from meta").fetchall())
+    n = c.execute("select count(*) from rec").fetchone()[0]
+    files = c.execute("select count(distinct path) from rec").fetchone()[0]
+    built = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(meta["built"])))
+    print(f"{n} records from {files} files · index built {built} · {os.path.getsize(DB) / 1e6:.1f} MB at {DB}")
+    for col in ("source", "kind", "area"):
+        rows = c.execute(f"select {col}, count(*) from rec group by 1 order by 2 desc").fetchall()
+        print(f"  by {col}: " + ", ".join(f"{k} {v}" for k, v in rows))
+
+
+def cmd_eval(c, a):
+    path = a.file or QUESTIONS
+    try:
+        qs = load_json(path)
+    except FileNotFoundError:
+        die(f"no questions file at {path}")
+
+    def rank_of(q, text_only):
+        results, _ = search(c, q["q"], 10, ticket=q.get("ticket"), text_only=text_only)
+        for i, (_, r, _) in enumerate(results, 1):
+            for want in q["answers"]:
+                if want["path"] in r["path"] and want.get("has", "").lower() in (r["heading"] + "\n" + r["body"]).lower():
+                    return i
+        return 0
+
+    for label, text_only in (("text match only", True), ("full ranking", False)):
+        ranks = [rank_of(q, text_only) for q in qs]
+        n = len(qs)
+        top = lambda k: sum(1 for x in ranks if 0 < x <= k)
+        mrr = sum(1.0 / x for x in ranks if x) / n
+        print(f"{label:<16} top-1 {top(1)}/{n}   top-3 {top(3)}/{n}   top-5 {top(5)}/{n}   mean reciprocal rank {mrr:.2f}")
+        if not text_only:
+            for q, x in zip(qs, ranks):
+                if a.verbose or x == 0 or x > 5:
+                    print(f"   {'miss' if not x else 'rank ' + str(x):<7} {q['q']}")
+
+
+def main():
+    argv = sys.argv[1:]
+    commands = {"search", "decisions", "usual", "ticket", "eval", "stats", "build"}
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    if not argv:
+        print(__doc__)
+        sys.exit(2)
+    cmd = argv[0] if argv[0] in commands else "search"
+    rest = argv[1:] if argv[0] in commands else argv
+
+    p = argparse.ArgumentParser(prog=f"bin/brain {cmd}", add_help=True)
+    if cmd in ("search", "decisions", "usual"):
+        p.add_argument("words", nargs="*")
+        p.add_argument("-n", "--limit", type=int, default=15 if cmd == "decisions" else 8)
+        p.add_argument("--area", choices=["backend", "frontend", "fullstack", "general"])
+        p.add_argument("--json", action="store_true")
+        p.add_argument("--explain", action="store_true", help="show how each score was built")
+    if cmd in ("search", "decisions"):
+        p.add_argument("--ticket", help="put records that mention this ticket first, e.g. WOR-19721")
+        p.add_argument("--since", help="only records dated on or after YYYY-MM-DD")
+        p.add_argument("--who", help="only decisions by this person, e.g. JP")
+    if cmd == "search":
+        p.add_argument("--kind", help="comma list: decision, open, memory, qa, ticket, review, research, runbook, meeting, process, note, doc")
+        p.add_argument("--source", choices=["planning", "notes", "memory"])
+        p.add_argument("--per-file", type=int, default=2, help="most sections shown per file (0 = no cap)")
+    if cmd == "decisions":
+        p.add_argument("--open", action="store_true", help="include open questions")
+    if cmd == "ticket":
+        p.add_argument("ref", help="WOR-19721 or a PR number like 14701")
+        p.add_argument("-n", "--limit", type=int, default=12)
+        p.add_argument("--json", action="store_true")
+    if cmd == "eval":
+        p.add_argument("file", nargs="?")
+        p.add_argument("-v", "--verbose", action="store_true")
+    a = p.parse_args(rest)
+
+    c = connect(force=(cmd == "build"))
+    if cmd == "build":
+        cmd = "stats"
+    {"search": cmd_search, "decisions": cmd_decisions, "usual": cmd_usual, "ticket": cmd_ticket,
+     "eval": cmd_eval, "stats": cmd_stats}[cmd](c, a)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        pass

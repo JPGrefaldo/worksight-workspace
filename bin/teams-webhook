@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// Post a message to one Teams chat or channel through a Teams Workflows webhook
+// ("Send webhook alerts to a chat" / "... to a channel" template).
+//
+//   bin/teams-webhook <name> --text "message"            dry run: prints what it would send
+//   bin/teams-webhook <name> --text "message" --send     posts it
+//   bin/teams-webhook <name> --file msg.md --send        message body from a file
+//   bin/teams-webhook --list                             webhook names configured (no URLs)
+//
+// <name> picks the URL from the environment variable TEAMS_WEBHOOK_<NAME> (e.g. notes ->
+// TEAMS_WEBHOOK_NOTES). The URL is a credential: anyone holding it can post to that chat. This
+// script never prints it, and it must never go into a repo, a log or a chat.
+//
+// JP approves every outward post: without --send nothing leaves the machine.
+'use strict';
+
+const fs = require('fs');
+
+function die(msg) { console.error(`teams-webhook: ${msg}`); process.exit(1); }
+
+const args = process.argv.slice(2);
+if (args.includes('--list')) {
+  const names = Object.keys(process.env).filter(k => k.startsWith('TEAMS_WEBHOOK_'))
+    .map(k => k.slice('TEAMS_WEBHOOK_'.length).toLowerCase());
+  console.log(names.length ? names.join('\n') : '(none: set TEAMS_WEBHOOK_<NAME> on the environment)');
+  process.exit(0);
+}
+
+const name = args[0];
+if (!name || name.startsWith('--')) die('usage: bin/teams-webhook <name> --text "..." [--send]');
+const opt = flag => { const i = args.indexOf(flag); return i > 0 ? args[i + 1] : undefined; };
+const send = args.includes('--send');
+
+let text = opt('--text');
+const file = opt('--file');
+if (file) text = fs.readFileSync(file, 'utf8');
+if (!text || !text.trim()) die('give the message with --text or --file');
+
+const envVar = `TEAMS_WEBHOOK_${name.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
+const url = process.env[envVar];
+if (!url) die(`${envVar} is not set (add it to the environment, then start a new session)`);
+
+let host;
+try { host = new URL(url).hostname; } catch { die(`${envVar} is not a URL`); }
+if (!/(\.logic\.azure\.com|\.api\.powerplatform\.com)$/.test(host)) {
+  die(`${envVar} does not point at a Teams Workflows host (got ${host})`);
+}
+
+const payload = {
+  type: 'message',
+  attachments: [{
+    contentType: 'application/vnd.microsoft.card.adaptive',
+    contentUrl: null,
+    content: {
+      $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+      type: 'AdaptiveCard',
+      version: '1.4',
+      body: [{ type: 'TextBlock', text, wrap: true }],
+    },
+  }],
+};
+
+if (!send) {
+  console.log(`DRY RUN: would post to "${name}" (${host}). Add --send to post.\n---\n${text}\n---`);
+  process.exit(0);
+}
+
+fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  .then(async res => {
+    const body = (await res.text()).slice(0, 300);
+    if (res.ok) console.log(`posted to "${name}": HTTP ${res.status}`);
+    else die(`HTTP ${res.status} from ${host}${body ? `: ${body}` : ''}`);
+  })
+  .catch(err => die(`request failed: ${err.message}`));

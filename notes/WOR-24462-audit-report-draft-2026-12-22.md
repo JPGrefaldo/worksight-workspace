@@ -428,6 +428,43 @@ Before you start, on any platform:
 2. Close or reject the cookie banner first, except for SR-10.
 3. Note the screen reader, browser and OS versions for the findings file.
 
+### See it without a screen reader: desktop (Chrome on Windows)
+
+Use these to look at each finding with your own eyes before the screen-reader pass. Most failures
+are about what a screen reader is told, so the "see it" step is often Chrome DevTools rather than
+the page itself. Open DevTools with F12, pick the element with the arrow tool (Ctrl+Shift+C), and
+open the **Accessibility** tab next to Styles: it shows the element's computed **Name** and
+**Role**. Turning on "Enable full-page accessibility tree" there shows the whole tree a screen
+reader gets.
+
+| Finding | What to do | What you see if it fails | Screenshot |
+|---|---|---|---|
+| SR-01 | On `/clients`, click in the page, press Tab repeatedly and watch the focus ring | The ring moves from the column headers straight to the pagination; no row ever gets a ring. Inspect a row: a `tr.clickable-row` with `data-href`, no link inside | `ORCA-001-002-client-rows-and-stars-redacted.png` |
+| SR-02 | Same Tab pass; then inspect a star | Stars never get a focus ring; the Accessibility tab shows no button role and no name | same |
+| SR-03 | Inspect the home icon at the start of the breadcrumb | Accessibility tab: role link, **Name** empty | `ORCA-003-breadcrumb-home-manager-dashboard.png` |
+| SR-04 | On Pay History, run `document.querySelectorAll('h1,h2,h3,h4,h5,h6').length` in the Console | `0`. "Pay History" looks like a title but inspects as a `span` | `ORCA-004-pay-history-no-headings.png` |
+| SR-05 | On New Hire, inspect "Onboarding Details" | It is an `h4` straight under the page's `h1` | `ORCA-005-new-hire-heading-skip.png` |
+| SR-06 | On `/login`, click in the page, Tab past the Email field and "Open HR Assist", then press Tab once more | The focus ring disappears: nothing on screen looks focused. In the Console, `document.activeElement` shows the "Close chat" button at the top right | `ORCA-006-sign-in-close-chat-focus.png` |
+| SR-07 | Inspect "Time & Labor" in the side menu | Accessibility tab **Name**: "T Time & Labor" | `ORCA-007-app-switcher-names.png` |
+| SR-08 | On `/clients`, inspect the sort arrow above the star column | **Name**: "▲" only | none (client list video kept out of the repo) |
+| SR-09 | Open the inbox, click a message, press Tab, then Escape | Focus jumps to the footer links; Escape leaves the message open | `V2-desktop-inbox-message-open.png` |
+| SR-10 | DevTools device toolbar (Ctrl+Shift+M), pick a 390 by 844 phone, open `/login` in a new incognito window, click the Email field | The cookie banner covers the field you are typing in | `V3-phone-cookie-banner-covers-email.png` |
+| SR-11 | Same device toolbar, or zoom Chrome to 400 percent at a 1280 px window, open the inbox | Folders take most of the width; messages sit in a narrow column with a sideways scrollbar | `B1-F06-phone-inbox.png` |
+| SR-12 | Hover the browser tab on several pages, or open the tab search (Ctrl+Shift+A) | Every tab is called "WorkSight" | none |
+
+### See it without a screen reader: iPhone (Safari)
+
+Only some findings show on an iPhone without VoiceOver, because the rest are about names and
+headings that a sighted user doesn't see.
+
+| Finding | What to do | What you see if it fails |
+|---|---|---|
+| SR-10 | In a private Safari tab, open `/login` and tap the Email field | The cookie banner covers most of the screen, including the field; the keyboard opens under it |
+| SR-11 | Sign in as the WSE persona and open Inbox in portrait | Folders keep about two thirds of the width; messages squeeze into a narrow column you must scroll sideways; an open message wraps a word or two per line |
+| SR-12 | Open three or four WorkSight pages in tabs, then open the tab overview | Every tab is titled "WorkSight" |
+| SR-06 and focus order | Optional: pair a Bluetooth keyboard and turn on Settings, Accessibility, Keyboards, Full Keyboard Access; press Tab on `/login` | The focus ring vanishes after "Open HR Assist", as on desktop |
+| Names and headings (SR-03, SR-04, SR-05, SR-07, SR-08) | Not visible on iPhone without VoiceOver. To inspect from a Mac: on the iPhone turn on Settings, Safari, Advanced, Web Inspector; connect it to a Mac; in Mac Safari choose Develop, then the iPhone, then the page; use the Node panel's Accessibility section | Same Name and Role results as Chrome DevTools above |
+
 ### Windows: NVDA with Chrome
 
 Setup: install NVDA from nvaccess.org. The NVDA key is Insert (or Caps Lock if you set it). Turn

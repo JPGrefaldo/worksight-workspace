@@ -1,4 +1,4 @@
-> Copy for browsing in the app. The copy of record is worksight-planning-docs `WOR-24462/audit-report-draft-2026-12-22.md`; edit it there.
+> Copy for browsing in the app. The copy of record is worksight-planning-docs `WOR-24462/audit-report-draft-2026-12-22.md`; edit it there. Evidence links open on GitHub.
 
 ---
 role: qa (audit report draft for JP)
@@ -161,7 +161,7 @@ link is simpler and announces correctly. The same `clickable-row` pattern appear
 log this once against the pattern, list the client list as the walked instance, and note the count.
 
 **Evidence.** Video `A1` (kept out of the repo: other clients' names), screenshot
-`ORCA-001-002-client-rows-and-stars-redacted.png`, Orca Tab log: headers, then "navigation, First
+[ORCA-001-002-client-rows-and-stars-redacted.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-001-002-client-rows-and-stars-redacted.png), Orca Tab log: headers, then "navigation, First
 link".
 
 ### SR-02 Favourite star is a click-only icon with no name
@@ -185,7 +185,7 @@ clients are favourites.
 **Recommendation.** A `<button aria-pressed="true|false" aria-label="Favourite <client name>">` with
 the icon inside it marked `aria-hidden`.
 
-**Evidence.** `ORCA-001-002-client-rows-and-stars-redacted.png`.
+**Evidence.** [ORCA-001-002-client-rows-and-stars-redacted.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-001-002-client-rows-and-stars-redacted.png).
 
 ### SR-03 Breadcrumb home link has no accessible name
 
@@ -205,7 +205,7 @@ fall back to the URL: Orca says "dashboard link" or "clients link".
 
 **Recommendation.** Pass `label="Home"` visually hidden, or `aria-label="Home"` on the link.
 
-**Evidence.** `ORCA-003-breadcrumb-home-manager-dashboard.png`, `ORCA-003-breadcrumb-home-unnamed-redacted.png`, video `V2`.
+**Evidence.** [ORCA-003-breadcrumb-home-manager-dashboard.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-003-breadcrumb-home-manager-dashboard.png), [ORCA-003-breadcrumb-home-unnamed-redacted.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-003-breadcrumb-home-unnamed-redacted.png), video [`V2`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V2-desktop-employee-pages-voice.mp4).
 
 ### SR-04 Pay history page has no headings
 
@@ -227,7 +227,7 @@ confirm which page they are on (the document title doesn't help either, SR-12).
 **Recommendation.** Render the title as the page's `<h1>` (for example MUI v7 `CardHeader`
 `slotProps={{ title: { component: 'h1' } }}`) and give the voucher list an `<h2>`.
 
-**Evidence.** `ORCA-004-pay-history-no-headings.png`, `B1-F04-phone-pay-history.png`, videos `V2`, `V4`.
+**Evidence.** [ORCA-004-pay-history-no-headings.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-004-pay-history-no-headings.png), [B1-F04-phone-pay-history.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/B1-F04-phone-pay-history.png), videos [`V2`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V2-desktop-employee-pages-voice.mp4), [`V4`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V4-phone-employee-pages-voice.mp4).
 
 ### SR-05 New hire form skips heading levels
 
@@ -247,7 +247,7 @@ Details", with no h2 or h3.
 **Recommendation.** Make the section titles `<h2>`, keeping their look. The preview step's h4 takes
 focus on route change (`PreviewForm.tsx:50`), so keep that ref when changing its level.
 
-**Evidence.** `ORCA-005-new-hire-heading-skip.png`, video `A2`.
+**Evidence.** [ORCA-005-new-hire-heading-skip.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-005-new-hire-heading-skip.png), video [`A2`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/A2-manager-pages.mp4).
 
 ### SR-06 "Close chat" button takes focus while invisible
 
@@ -270,7 +270,7 @@ that is not open.
 
 **Recommendation.** Unmount the closed panel, or mark it `inert` (or `hidden`) while closed.
 
-**Evidence.** `ORCA-006-sign-in-close-chat-focus.png`, videos `V1`, `A3`.
+**Evidence.** [ORCA-006-sign-in-close-chat-focus.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-006-sign-in-close-chat-focus.png), videos [`V1`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V1-desktop-sign-in-voice.mp4), [`A3`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/A3-sign-in-page.mp4).
 
 ### SR-07 App switcher names include the avatar letter
 
@@ -290,7 +290,7 @@ Speech-input users who say "click Time & Labor" may not match.
 
 **Recommendation.** `aria-hidden` on the `Avatar`.
 
-**Evidence.** `ORCA-007-app-switcher-names.png`, video `A2`.
+**Evidence.** [ORCA-007-app-switcher-names.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-007-app-switcher-names.png), video [`A2`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/A2-manager-pages.mp4).
 
 ### SR-08 Favourites sort link is read as "▲ link"
 
@@ -334,7 +334,7 @@ On phone there is a visible "Back" link above the title, but Tab from the title 
 `aria-labelledby` on the title) with "Back" first in its Tab order, or as a dialog that closes on
 Escape and returns focus to the message that opened it.
 
-**Evidence.** `V2-desktop-inbox-message-open.png`, `V4-phone-inbox-message-open.png`, videos `V2`, `V4`.
+**Evidence.** [V2-desktop-inbox-message-open.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V2-desktop-inbox-message-open.png), [V4-phone-inbox-message-open.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V4-phone-inbox-message-open.png), videos [`V2`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V2-desktop-employee-pages-voice.mp4), [`V4`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V4-phone-employee-pages-voice.mp4).
 
 ### SR-10 Cookie banner covers the focused Email field on phone
 
@@ -358,7 +358,7 @@ field they are typing into until they dismiss the banner.
 **Recommendation.** Configure the banner as a smaller bottom bar on narrow screens, or move focus to
 the banner first so it is dealt with before sign-in.
 
-**Evidence.** `B0-phone-cookie-banner-covers-email.png`, `V3-phone-cookie-banner-covers-email.png`, video `V3`.
+**Evidence.** [B0-phone-cookie-banner-covers-email.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/B0-phone-cookie-banner-covers-email.png), [V3-phone-cookie-banner-covers-email.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V3-phone-cookie-banner-covers-email.png), video [`V3`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V3-phone-sign-in-voice.mp4).
 
 ### SR-11 Inbox does not reflow at phone width
 
@@ -380,7 +380,7 @@ inbox; VoiceOver users swipe through dozens of one-word lines.
 
 **Recommendation.** Stack the folder list above the messages (or behind a menu) below a breakpoint.
 
-**Evidence.** `B1-F06-phone-inbox.png`, `V4-phone-inbox-message-open.png`, video `V4`.
+**Evidence.** [B1-F06-phone-inbox.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/B1-F06-phone-inbox.png), [V4-phone-inbox-message-open.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V4-phone-inbox-message-open.png), video [`V4`](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/videos/V4-phone-employee-pages-voice.mp4).
 
 ### SR-12 Every page has the same document title
 
@@ -439,17 +439,17 @@ reader gets.
 
 | Finding | What to do | What you see if it fails | Screenshot |
 |---|---|---|---|
-| SR-01 | On `/clients`, click in the page, press Tab repeatedly and watch the focus ring | The ring moves from the column headers straight to the pagination; no row ever gets a ring. Inspect a row: a `tr.clickable-row` with `data-href`, no link inside | `ORCA-001-002-client-rows-and-stars-redacted.png` |
+| SR-01 | On `/clients`, click in the page, press Tab repeatedly and watch the focus ring | The ring moves from the column headers straight to the pagination; no row ever gets a ring. Inspect a row: a `tr.clickable-row` with `data-href`, no link inside | [ORCA-001-002-client-rows-and-stars-redacted.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-001-002-client-rows-and-stars-redacted.png) |
 | SR-02 | Same Tab pass; then inspect a star | Stars never get a focus ring; the Accessibility tab shows no button role and no name | same |
-| SR-03 | Inspect the home icon at the start of the breadcrumb | Accessibility tab: role link, **Name** empty | `ORCA-003-breadcrumb-home-manager-dashboard.png` |
-| SR-04 | On Pay History, run `document.querySelectorAll('h1,h2,h3,h4,h5,h6').length` in the Console | `0`. "Pay History" looks like a title but inspects as a `span` | `ORCA-004-pay-history-no-headings.png` |
-| SR-05 | On New Hire, inspect "Onboarding Details" | It is an `h4` straight under the page's `h1` | `ORCA-005-new-hire-heading-skip.png` |
-| SR-06 | On `/login`, click in the page, Tab past the Email field and "Open HR Assist", then press Tab once more | The focus ring disappears: nothing on screen looks focused. In the Console, `document.activeElement` shows the "Close chat" button at the top right | `ORCA-006-sign-in-close-chat-focus.png` |
-| SR-07 | Inspect "Time & Labor" in the side menu | Accessibility tab **Name**: "T Time & Labor" | `ORCA-007-app-switcher-names.png` |
+| SR-03 | Inspect the home icon at the start of the breadcrumb | Accessibility tab: role link, **Name** empty | [ORCA-003-breadcrumb-home-manager-dashboard.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-003-breadcrumb-home-manager-dashboard.png) |
+| SR-04 | On Pay History, run `document.querySelectorAll('h1,h2,h3,h4,h5,h6').length` in the Console | `0`. "Pay History" looks like a title but inspects as a `span` | [ORCA-004-pay-history-no-headings.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-004-pay-history-no-headings.png) |
+| SR-05 | On New Hire, inspect "Onboarding Details" | It is an `h4` straight under the page's `h1` | [ORCA-005-new-hire-heading-skip.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-005-new-hire-heading-skip.png) |
+| SR-06 | On `/login`, click in the page, Tab past the Email field and "Open HR Assist", then press Tab once more | The focus ring disappears: nothing on screen looks focused. In the Console, `document.activeElement` shows the "Close chat" button at the top right | [ORCA-006-sign-in-close-chat-focus.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-006-sign-in-close-chat-focus.png) |
+| SR-07 | Inspect "Time & Labor" in the side menu | Accessibility tab **Name**: "T Time & Labor" | [ORCA-007-app-switcher-names.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/ORCA-007-app-switcher-names.png) |
 | SR-08 | On `/clients`, inspect the sort arrow above the star column | **Name**: "▲" only | none (client list video kept out of the repo) |
-| SR-09 | Open the inbox, click a message, press Tab, then Escape | Focus jumps to the footer links; Escape leaves the message open | `V2-desktop-inbox-message-open.png` |
-| SR-10 | DevTools device toolbar (Ctrl+Shift+M), pick a 390 by 844 phone, open `/login` in a new incognito window, click the Email field | The cookie banner covers the field you are typing in | `V3-phone-cookie-banner-covers-email.png` |
-| SR-11 | Same device toolbar, or zoom Chrome to 400 percent at a 1280 px window, open the inbox | Folders take most of the width; messages sit in a narrow column with a sideways scrollbar | `B1-F06-phone-inbox.png` |
+| SR-09 | Open the inbox, click a message, press Tab, then Escape | Focus jumps to the footer links; Escape leaves the message open | [V2-desktop-inbox-message-open.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V2-desktop-inbox-message-open.png) |
+| SR-10 | DevTools device toolbar (Ctrl+Shift+M), pick a 390 by 844 phone, open `/login` in a new incognito window, click the Email field | The cookie banner covers the field you are typing in | [V3-phone-cookie-banner-covers-email.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/V3-phone-cookie-banner-covers-email.png) |
+| SR-11 | Same device toolbar, or zoom Chrome to 400 percent at a 1280 px window, open the inbox | Folders take most of the width; messages sit in a narrow column with a sideways scrollbar | [B1-F06-phone-inbox.png](https://github.com/JPGrefaldo/worksight-planning-docs/blob/main/WOR-24462/evidence-2026-12-21/screenshots/B1-F06-phone-inbox.png) |
 | SR-12 | Hover the browser tab on several pages, or open the tab search (Ctrl+Shift+A) | Every tab is called "WorkSight" | none |
 
 ### See it without a screen reader: iPhone (Safari)

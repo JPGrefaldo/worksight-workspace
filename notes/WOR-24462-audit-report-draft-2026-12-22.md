@@ -403,6 +403,52 @@ pattern.
 
 **Evidence.** DOM check on every page walked.
 
+
+## 4b. Findings added 2026-12-29: the deeper steps of each flow
+
+Walked with Orca on staging on 2026-12-29: sign-out (F01), one pay voucher (F04, desktop and phone),
+opening a client (F11), one employee's page (F08) and the new-hire first step (F10). Videos with
+voice are kept in the session scratchpad only, because they show staging names and pay figures.
+
+| ID | Criterion | Severity | Flow and page | What fails | Expected |
+|---|---|---|---|---|---|
+| SR-13 | 1.3.1 Info and Relationships; 2.4.6 Headings and Labels | Moderate | F04, `/clients/:client_id/pay-history/:year/:voucher`, desktop and phone | The voucher page has no h1; its sections "Earnings", "Taxes Withheld", "Deductions" are h6; its four tables have no caption or name | A level 1 heading naming the voucher (pay date), sections as h2, each table named by its section |
+| SR-14 | 1.3.1 Info and Relationships | Moderate | F04, pay history list | Each payslip row is a `tr role="button"`, so its cells lose their column headers: it is read as one run of dates and amounts, "Nov …, … -$… -$… $… View Details, push button" | A link or button in the row named by the pay date ("View voucher for Nov 30, 2019"), with the cells left as table cells under their headers |
+| SR-15 | 2.4.3 Focus Order | Moderate | F04, opening a voucher and pressing Back | Opening a voucher leaves focus on the page body (Orca says only "WorkSight document web"); Back returns to the list with focus on the body, not the row | Focus moves to the voucher's heading on open, and back to the row that opened it on Back |
+| SR-16 | 2.1.1 Keyboard; 4.1.2 Name, Role, Value | Blocker | F08, `/admin/clients/:client_id/employees` | The Employee List rows are the same mouse-only `tr.clickable-row` as SR-01: Tab goes from the headers to the pagination, so no employee's page can be opened by keyboard | As SR-01. Log both under the one `clickable-row` finding, with the client list and the Employee List as walked instances |
+| SR-17 | 1.3.1 Info and Relationships; 2.4.6 Headings and Labels | Minor | F08 employee page; F11 client dashboard | The employee page has no h1 (the employee's name is an h2). The client dashboard's h1 is a greeting ("Good Afternoon, …"); the client's name is not a visible heading, and the title is "WorkSight", so a screen-reader user can't confirm which client opened | An h1 naming the employee, and an h1 or h2 naming the client |
+| SR-18 | 2.1.1 Keyboard; 4.1.2 Name, Role, Value | Blocker, to confirm without a screen reader | F01, the account menu (avatar, top right), every page | The avatar button has no `aria-haspopup` or `aria-expanded`; opening the menu is silent; the `role="menu"` has no menu items; Tab leaves the menu after its first line; "Account Settings" and "Merge Accounts" are `li tabindex="-1"`; "Log Out" was reached only by browse-mode arrows, nine presses down | A keyboard user can Tab or arrow to every item, including Log Out; the button announces that it opens a menu |
+
+Passed on 2026-12-29:
+- Sign-out lands on the sign-in page and Orca reads "Signed out successfully".
+- "Paystub is being created" is announced when Download Paystub is pressed.
+- The voucher reflows into cards at 390 px with no sideways scrolling.
+- New-hire fields announce their labels and required state ("EMAIL entry … required").
+
+Not testable this way:
+- New-hire error messages: a bad email shows no error on blur, so errors appear only on submit, and F10 does not submit.
+- Sign-out as the WSE through impersonation: the impersonated account menu has no Log Out. Use the persona on the local stack.
+
+Noise, not a failure: each react-select dropdown on the new-hire form has a hidden `role="log"` live
+region (18 on the page), which Orca reads as "log" in browse mode. Note it only if NVDA or JAWS also
+read it.
+
+## 4c. Test users for each flow
+
+Use the local seed for the tickets' record, and staging where the local seed can't show the step.
+
+| Flow | Local stack (the tickets' record) | Staging (dry runs, and steps the local seed can't show) |
+|---|---|---|
+| F01 sign in and sign out | `persona-employee@gnapartners.com` on the classic sign-in page (FusionAuth and the modern login are off in the suite's seed) | Sign-in page signed out with a made-up email for the error; sign-out with your own QA account, because an impersonated account menu has no Log Out |
+| F02 employee dashboard, F06 inbox | `persona-employee@gnapartners.com` | Impersonate user 19327 (switch Role to Employee at desktop width) or user 11397 |
+| F04 pay history and one voucher | **Not testable yet**: the fake PrismHR has no pay vouchers ("Not yet: Pay vouchers…" in `infra/prismhr-fake/README.md`); record "not run: no vouchers in the fake" in Coverage | **Impersonate user 11397 (employee 14124), client 268, year 2019.** Client 268's only payslips on staging are 9, all dated 2019-11-30; 2021 to 2026 are empty for every 268 employee |
+| F07 client dashboard, F08 Employee List and one employee | `persona-client-manager@gnapartners.com` (the seed grants Employee Maintenance and New Hire Entry) | Impersonate user 19327 (Manager role) |
+| F10 new hire, first step | **Redirects to the Employee List on the local seed** (the fake PrismHR returns no pay group code, per the suite README) | Impersonate user 19327; fill the first step with made-up values and never press Next |
+| F11 client list and opening a client | `playwright-admin@gnapartners.com` | Your QA account (Internal HR); open "Skynets" by mouse, because rows can't be opened by keyboard (SR-01) |
+
+The seed's shared password is printed in persona-seed's `RESULT` line and exported by `run.sh` as
+`A11Y_AUDIT_PASSWORD`; it is never written in a file.
+
 ## 5. Checked and passed
 
 | ID | What | Result |

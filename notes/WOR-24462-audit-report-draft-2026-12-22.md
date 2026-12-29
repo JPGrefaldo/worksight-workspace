@@ -28,21 +28,24 @@ status: partial
 pages walked, not a conformance claim for the product: WCAG-EM notes an evaluation of a sample does
 not by itself support a claim.
 
-Twelve findings across the seven P1 flows and the four phone flows. One blocks a task outright: an
-internal HR user on a keyboard or screen reader cannot open a client from the client list. Three are
-serious, six moderate and two minor. Three things were checked and passed.
+Twenty-three findings across the seven P1 flows and the four phone flows. Three block a task
+outright: a keyboard or screen-reader user cannot open a client (SR-01) or an employee (SR-16) from
+their lists, and likely cannot reach Log Out (SR-18, to confirm). Five are serious, eleven moderate
+and four minor.
 
-These findings come from a pre-pass with Orca on Linux against staging. They are written so that a
+SR-01 to SR-18 come from a pre-pass with Orca on Linux against staging. SR-19 to SR-23 come from
+TalkBack on an Android emulator against the local stack (section 4d), which also confirmed five Orca
+findings and overturned one Orca pass. They are written so that a
 tester can confirm each one with NVDA and JAWS on Windows and VoiceOver on iPhone, using the steps
 in section 6, and then record the confirmed rows in `screen-reader-windows.md` and
 `screen-reader-apple-android.md` from the local stack, as the tickets require.
 
 | Severity | Count | Findings |
 |---|---|---|
-| Blocker | 1 | SR-01 |
-| Serious | 3 | SR-02, SR-10, SR-11 |
-| Moderate | 6 | SR-03, SR-04, SR-06, SR-08, SR-09, SR-12 |
-| Minor | 2 | SR-05, SR-07 |
+| Blocker | 3 | SR-01, SR-16, SR-18 (to confirm) |
+| Serious | 5 | SR-02, SR-10, SR-11, SR-19, SR-21 |
+| Moderate | 11 | SR-03, SR-04, SR-06, SR-08, SR-09, SR-12, SR-13, SR-14, SR-15, SR-20, SR-22 |
+| Minor | 4 | SR-05, SR-07, SR-17, SR-23 |
 
 ## 2. Scope
 
@@ -117,7 +120,7 @@ VPAT 2.5 conformance terms, for reuse in an Accessibility Conformance Report lat
 | 2.4.11 Focus Not Obscured (Minimum) | AA | Failed | SR-10 | Does Not Support |
 | 2.5.3 Label in Name | A | Failed | SR-07 | Partially Supports |
 | 4.1.2 Name, Role, Value | A | Failed | SR-01, SR-02, SR-03, SR-08, SR-09 | Does Not Support |
-| 4.1.3 Status Messages | AA | Passed for the one message checked | SR-P1 | Not Evaluated (one sample only) |
+| 4.1.3 Status Messages | AA | Failed (TalkBack) | SR-19, SR-20 | Does Not Support |
 
 ### Limitations
 
@@ -449,11 +452,45 @@ Use the local seed for the tickets' record, and staging where the local seed can
 The seed's shared password is printed in persona-seed's `RESULT` line and exported by `run.sh` as
 `A11Y_AUDIT_PASSWORD`; it is never written in a file.
 
+
+## 4d. TalkBack results, local stack (2026-12-28)
+
+TalkBack 16.0.0.777931756 with Chrome 159.0.8154.112 on the Android 16 emulator, on JP's PC (WSL
+Ubuntu on Windows), against the local stack in Docker, flows F01, F02, F04 (with one made-up pay
+voucher added to that stack) and F06. Run by JP's laptop session for the VoiceOver and TalkBack walk
+(WOR-24464). Its full record is `qa/WOR-24464-talkback-local-2026-12-29.md` in planning-docs on the
+laptop (not pushed when this section was written). VoiceOver is still to do.
+
+### New findings from TalkBack
+
+| ID | Criterion | Severity | Flow and page | What fails | Expected |
+|---|---|---|---|---|---|
+| SR-19 | 4.1.3 Status Messages | Serious | F01, both sign-in pages | After a wrong password, TalkBack says nothing. On the classic page the message is not marked as an alert at all. On the newer page the fault is in our page (three control alerts on the same phone were spoken; ours was not); the cause is not found yet. The newer page's message is a `role="alert"` mounted with its text (`features/authentication/IdpEmailStep.tsx:121-125`), the pattern the live-region check flags; `IdpSignInForm.tsx:935-942` already has a persistent `role="status"` region it could use | The error is spoken once, without moving focus |
+| SR-20 | 4.1.3 Status Messages | Moderate | F01, sign-out | "Signed out successfully" shows on the sign-in page but is not announced, for the same reason as SR-19 | The confirmation is spoken on arrival |
+| SR-21 | 2.4.3 Focus Order; 4.1.2 Name, Role, Value | Serious | F02, employee dashboard | The "Attention" dialog about assigned tasks opens without being announced, and focus stays on the page behind it | Focus moves into the dialog and its title is read; focus returns on close |
+| SR-22 | 1.1.1 Non-text Content; 4.1.2 Name, Role, Value | Moderate | F02, My Team | Team members are read as initials only ("OC", "AR"); their full names sit in labels on plain elements that TalkBack ignores | Each person is read by full name |
+| SR-23 | 4.1.2 Name, Role, Value; 1.1.1 Non-text Content | Minor | F01, classic sign-in page (the page the local suite uses) | The arrows that expand system messages have no name; the logo is read as "Unlabelled" | Arrows named ("Show message"), logo with alt text or hidden if decorative |
+
+### Orca findings checked with TalkBack
+
+| Orca finding | TalkBack result |
+|---|---|
+| SR-03 breadcrumb home link has no name | Confirmed |
+| SR-04 Pay History has no headings | Confirmed |
+| SR-10 cookie banner covers the sign-in page | Confirmed (covers about half the page) |
+| SR-11 inbox does not fit the phone | Confirmed (too narrow to show message titles) |
+| SR-12 same page title everywhere | Confirmed |
+| SR-09 inbox message panel | Not reproduced: opening and closing a message worked well in TalkBack on the local stack. Keep it for the NVDA and VoiceOver passes, which may differ |
+| SR-P1 sign-in error announced (Orca) | **Overturned**: silent in TalkBack, now SR-19. A screen-reader difference: Orca reads alerts inserted with their text, TalkBack does not here |
+
+One TalkBack lead from the day before ("Edit box" on text fields) was withdrawn: correctly labelled
+test fields sound the same on this emulator, so it is not ours.
+
 ## 5. Checked and passed
 
 | ID | What | Result |
 |---|---|---|
-| SR-P1 | Sign-in error "Invalid email, password, or account is locked" (4.1.3) | Announced in full by Orca at desktop and phone width. An earlier silent result was a test-harness fault. The node is a `role="alert"` inserted with its text, so confirm once in NVDA and VoiceOver |
+| SR-P1 | Sign-in error "Invalid email, password, or account is locked" (4.1.3) | **Overturned by TalkBack, now SR-19.** Orca announced it in full; TalkBack on Android did not. Confirm in NVDA and VoiceOver |
 | SR-P2 | One `<main>` on every page (1.3.1, 2.4.1) | Present on every page walked |
 | SR-P3 | New hire form field labels (4.1.2) | Every field has a label or `aria-label` |
 
@@ -583,7 +620,7 @@ can be checked on iPhone too, but they are optional for that ticket.
 | SR-11 | 1. Open the inbox in portrait. 2. Two-finger swipe up to read all. | The message list is a narrow column; an open message is read in one or two word chunks; content scrolls sideways |
 | SR-12 | 1. Open any page and listen to the first thing read, or tap the tab switcher. | The page is announced as "WorkSight" every time |
 | SR-01, SR-02, SR-05, SR-08 | Internal HR and HR Admin desktop flows: not in WOR-24464. If checked, rotor to Links on `/clients` | Client rows are not links; the star and sort icons have no useful names |
-| SR-P1 | 1. Enter a made-up email, Next. 2. Type a wrong password, Log In. | Pass if VoiceOver reads "Invalid email, password, or account is locked" without moving focus |
+| SR-P1 | 1. Enter a made-up email, Next. 2. Type a wrong password, Log In. | Fails (SR-19) if VoiceOver does not read "Invalid email, password, or account is locked"; TalkBack did not |
 
 ## 7. Next steps
 

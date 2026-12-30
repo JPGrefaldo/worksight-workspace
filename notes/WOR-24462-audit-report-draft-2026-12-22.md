@@ -28,24 +28,26 @@ status: partial
 pages walked, not a conformance claim for the product: WCAG-EM notes an evaluation of a sample does
 not by itself support a claim.
 
-Twenty-three findings across the seven P1 flows and the four phone flows. Three block a task
-outright: a keyboard or screen-reader user cannot open a client (SR-01) or an employee (SR-16) from
-their lists, and likely cannot reach Log Out (SR-18, to confirm). Five are serious, eleven moderate
-and four minor.
+Twenty-four open findings across the seven P1 flows and the four phone flows, plus one mostly
+resolved (SR-09) and one withdrawn (SR-W1). Two block a task outright for keyboard users: opening a
+client (SR-01) or an employee (SR-16) from their lists. Seven are serious, eleven moderate and four
+minor.
 
-SR-01 to SR-18 come from a pre-pass with Orca on Linux against staging. SR-19 to SR-23 come from
-TalkBack on an Android emulator against the local stack (section 4d), which also confirmed five Orca
-findings and overturned one Orca pass. They are written so that a
-tester can confirm each one with NVDA and JAWS on Windows and VoiceOver on iPhone, using the steps
-in section 6, and then record the confirmed rows in `screen-reader-windows.md` and
-`screen-reader-apple-android.md` from the local stack, as the tickets require.
+Three runs feed this report:
+- Orca on Linux against staging (2026-12-17 to 12-29): SR-01 to SR-18.
+- NVDA 2026.3.3 with Chrome 159 on Windows 11, and TalkBack 16 with Chrome 159 on an Android 16
+  emulator, against staging and the local stack (2026-12-28 and 12-29, JP's laptop session): these
+  confirmed or adjusted SR-01 to SR-18 and added SR-19 to SR-25 (sections 4d and 4e).
+- JAWS and VoiceOver are not run yet.
 
 | Severity | Count | Findings |
 |---|---|---|
-| Blocker | 3 | SR-01, SR-16, SR-18 (to confirm) |
-| Serious | 5 | SR-02, SR-10, SR-11, SR-19, SR-21 |
-| Moderate | 11 | SR-03, SR-04, SR-06, SR-08, SR-09, SR-12, SR-13, SR-14, SR-15, SR-20, SR-22 |
-| Minor | 4 | SR-05, SR-07, SR-17, SR-23 |
+| Blocker | 2 | SR-01, SR-16 |
+| Serious | 7 | SR-02, SR-10, SR-11, SR-18, SR-20, SR-21, SR-22 |
+| Moderate | 11 | SR-03, SR-04, SR-06, SR-08, SR-12, SR-13, SR-14, SR-15, SR-19, SR-23, SR-24 |
+| Minor | 4 | SR-05, SR-07, SR-17, SR-25 |
+| Mostly resolved | 1 | SR-09 (now a usability note) |
+| Withdrawn | 1 | SR-W1 |
 
 ## 2. Scope
 
@@ -107,20 +109,21 @@ VPAT 2.5 conformance terms, for reuse in an Accessibility Conformance Report lat
 
 | Criterion | Level | Outcome | Findings | VPAT term |
 |---|---|---|---|---|
-| 1.3.1 Info and Relationships | A | Failed | SR-04, SR-05 | Does Not Support |
+| 1.1.1 Non-text Content | A | Failed | SR-23, SR-25 | Partially Supports |
+| 1.3.1 Info and Relationships | A | Failed | SR-04, SR-05, SR-13, SR-14, SR-17 | Does Not Support |
 | 1.3.2 Meaningful Sequence | A | Not checked | | Not Evaluated |
 | 1.4.10 Reflow | AA | Failed | SR-11 | Does Not Support |
-| 2.1.1 Keyboard | A | Failed | SR-01, SR-02 | Does Not Support |
+| 2.1.1 Keyboard | A | Failed | SR-01, SR-02, SR-16, SR-18 | Does Not Support |
 | 2.4.1 Bypass Blocks | A | Cannot tell | `main` landmark present (SR-P2); skip link not checked | Not Evaluated |
 | 2.4.2 Page Titled | A | Failed | SR-12 | Does Not Support |
-| 2.4.3 Focus Order | A | Failed | SR-06, SR-09 | Partially Supports |
+| 2.4.3 Focus Order | A | Failed | SR-06, SR-15, SR-22 | Partially Supports |
 | 2.4.4 Link Purpose (In Context) | A | Failed | SR-03, SR-08 | Partially Supports |
 | 2.4.6 Headings and Labels | AA | Failed | SR-04 | Partially Supports |
 | 2.4.7 Focus Visible | AA | Failed | SR-06 | Partially Supports |
 | 2.4.11 Focus Not Obscured (Minimum) | AA | Failed | SR-10 | Does Not Support |
 | 2.5.3 Label in Name | A | Failed | SR-07 | Partially Supports |
-| 4.1.2 Name, Role, Value | A | Failed | SR-01, SR-02, SR-03, SR-08, SR-09 | Does Not Support |
-| 4.1.3 Status Messages | AA | Failed (TalkBack) | SR-19, SR-20 | Does Not Support |
+| 4.1.2 Name, Role, Value | A | Failed | SR-01, SR-02, SR-03, SR-08, SR-16, SR-18, SR-19, SR-22, SR-24 | Does Not Support |
+| 4.1.3 Status Messages | AA | Failed (TalkBack); passed in NVDA and Orca | SR-20, SR-21 | Does Not Support |
 
 ### Limitations
 
@@ -420,7 +423,7 @@ voice are kept in the session scratchpad only, because they show staging names a
 | SR-15 | 2.4.3 Focus Order | Moderate | F04, opening a voucher and pressing Back | Opening a voucher leaves focus on the page body (Orca says only "WorkSight document web"); Back returns to the list with focus on the body, not the row | Focus moves to the voucher's heading on open, and back to the row that opened it on Back |
 | SR-16 | 2.1.1 Keyboard; 4.1.2 Name, Role, Value | Blocker | F08, `/admin/clients/:client_id/employees` | The Employee List rows are the same mouse-only `tr.clickable-row` as SR-01: Tab goes from the headers to the pagination, so no employee's page can be opened by keyboard | As SR-01. Log both under the one `clickable-row` finding, with the client list and the Employee List as walked instances |
 | SR-17 | 1.3.1 Info and Relationships; 2.4.6 Headings and Labels | Minor | F08 employee page; F11 client dashboard | The employee page has no h1 (the employee's name is an h2). The client dashboard's h1 is a greeting ("Good Afternoon, …"); the client's name is not a visible heading, and the title is "WorkSight", so a screen-reader user can't confirm which client opened | An h1 naming the employee, and an h1 or h2 naming the client |
-| SR-18 | 2.1.1 Keyboard; 4.1.2 Name, Role, Value | Blocker, to confirm without a screen reader | F01, the account menu (avatar, top right), every page | The avatar button has no `aria-haspopup` or `aria-expanded`; opening the menu is silent; the `role="menu"` has no menu items; Tab leaves the menu after its first line; "Account Settings" and "Merge Accounts" are `li tabindex="-1"`; "Log Out" was reached only by browse-mode arrows, nine presses down | A keyboard user can Tab or arrow to every item, including Log Out; the button announces that it opens a menu |
+| SR-18 | 2.1.1 Keyboard; 4.1.2 Name, Role, Value | Serious (lowered from Blocker after NVDA: Shift+Tab reaches Log Out) | F01, the account menu (avatar, top right), every page | The avatar button has no `aria-haspopup` or `aria-expanded`; opening the menu is silent; the `role="menu"` has no menu items; Tab leaves the menu after its first line; "Account Settings" and "Merge Accounts" are `li tabindex="-1"`; "Log Out" was reached only by browse-mode arrows, nine presses down | A keyboard user can Tab or arrow to every item, including Log Out; the button announces that it opens a menu |
 
 Passed on 2026-12-29:
 - Sign-out lands on the sign-in page and Orca reads "Signed out successfully".
@@ -453,44 +456,56 @@ The seed's shared password is printed in persona-seed's `RESULT` line and export
 `A11Y_AUDIT_PASSWORD`; it is never written in a file.
 
 
-## 4d. TalkBack results, local stack (2026-12-28)
+## 4d. Findings added from NVDA and TalkBack (SR-19 to SR-25)
 
-TalkBack 16.0.0.777931756 with Chrome 159.0.8154.112 on the Android 16 emulator, on JP's PC (WSL
-Ubuntu on Windows), against the local stack in Docker, flows F01, F02, F04 (with one made-up pay
-voucher added to that stack) and F06. Run by JP's laptop session for the VoiceOver and TalkBack walk
-(WOR-24464). Its full record is `qa/WOR-24464-talkback-local-2026-12-29.md` in planning-docs on the
-laptop (not pushed when this section was written). VoiceOver is still to do.
+Found by JP's laptop session with NVDA on Windows and TalkBack on the Android emulator. Full records,
+with what each screen reader said: `qa/WOR-24462-WOR-24464-walk-2026-12-28.md` (NVDA and TalkBack,
+first run), `qa/WOR-24464-talkback-local-2026-12-29.md` (TalkBack, local stack) and
+`qa/WOR-24462-WOR-24464-staging-2026-12-29.md` (NVDA and TalkBack on staging, JP's call).
 
-### New findings from TalkBack
+| ID | Criterion | Severity | Flow and page | What fails | Code | Expected |
+|---|---|---|---|---|---|---|
+| SR-19 | 4.1.2 Name, Role, Value | Moderate | F01, `/login`, password step | The show-password eye button has no name: NVDA says "button", TalkBack "Button" | `features/authentication/PasswordForm.tsx:165` (`IconButton`, no `aria-label`) | "Show password, button" / "Hide password", with its state |
+| SR-20 | 4.1.3 Status Messages | Serious | F01, `/login` (newer page) | TalkBack says nothing when sign-in fails, though the error is on screen; a test alert on the same page was spoken, so the fault is in our page. NVDA and Orca do read it | Error is a `role="alert"` mounted with its text (`features/authentication/IdpEmailStep.tsx:121-125`); `IdpSignInForm.tsx:935-942` already has a persistent `role="status"` region | The error is spoken once, without moving focus |
+| SR-21 | 4.1.3 Status Messages | Serious | F01, `/login` (classic page, the one the local suite uses) | "Invalid email, password…" and "Signed out successfully": the page reloads, focus goes to Email, and the message above it is never spoken | `app/views/shared/_toast.html.slim:10` has no `role` | The message is spoken on arrival |
+| SR-22 | 2.4.3 Focus Order; 4.1.2 Name, Role, Value | Serious | F02, employee dashboard | The "Attention" dialog about assigned tasks opens unannounced, has no accessible name, and focus stays on the page behind it (44 controls come before it) | `dashboards/partials/_workflow_assignment_modal.html.slim:1` | Focus moves into the named dialog and returns on close |
+| SR-23 | 1.1.1 Non-text Content | Moderate | F02, My Team tile | People are read as initials only ("OC", "AR"); the full name is an `aria-label` on a plain `div`, which TalkBack ignores | `MyTeamTileContent.tsx:84` | Each person is read by full name |
+| SR-24 | 4.1.2 Name, Role, Value | Moderate | F01, classic `/login` | The arrow that expands a system message is read as ", link" with no name | `devise/sessions/_notification_messages.html.slim:11`, `:24` | A named control ("Show message") |
+| SR-25 | 1.1.1 Non-text Content | Minor | F01, classic `/login` | The G&A logo is read as "Unlabelled, Image, G&A_Logo" | `app/assets/images/logos/gna_login_logo.svg:9` | Alt text, or hidden if decorative |
+| SR-W1 | withdrawn | | | TalkBack "Edit box" lead: plain, correctly labelled test fields read the same on this emulator, so it is not ours | | |
 
-| ID | Criterion | Severity | Flow and page | What fails | Expected |
-|---|---|---|---|---|---|
-| SR-19 | 4.1.3 Status Messages | Serious | F01, both sign-in pages | After a wrong password, TalkBack says nothing. On the classic page the message is not marked as an alert at all. On the newer page the fault is in our page (three control alerts on the same phone were spoken; ours was not); the cause is not found yet. The newer page's message is a `role="alert"` mounted with its text (`features/authentication/IdpEmailStep.tsx:121-125`), the pattern the live-region check flags; `IdpSignInForm.tsx:935-942` already has a persistent `role="status"` region it could use | The error is spoken once, without moving focus |
-| SR-20 | 4.1.3 Status Messages | Moderate | F01, sign-out | "Signed out successfully" shows on the sign-in page but is not announced, for the same reason as SR-19 | The confirmation is spoken on arrival |
-| SR-21 | 2.4.3 Focus Order; 4.1.2 Name, Role, Value | Serious | F02, employee dashboard | The "Attention" dialog about assigned tasks opens without being announced, and focus stays on the page behind it | Focus moves into the dialog and its title is read; focus returns on close |
-| SR-22 | 1.1.1 Non-text Content; 4.1.2 Name, Role, Value | Moderate | F02, My Team | Team members are read as initials only ("OC", "AR"); their full names sit in labels on plain elements that TalkBack ignores | Each person is read by full name |
-| SR-23 | 4.1.2 Name, Role, Value; 1.1.1 Non-text Content | Minor | F01, classic sign-in page (the page the local suite uses) | The arrows that expand system messages have no name; the logo is read as "Unlabelled" | Arrows named ("Show message"), logo with alt text or hidden if decorative |
+SR-21, SR-24 and SR-25 apply only where the classic sign-in page is on (the local suite, not
+staging). SR-22 and SR-23 did not come up for staging user 11397, who has no assigned tasks or team.
 
-### Orca findings checked with TalkBack
+## 4e. What NVDA and TalkBack did with SR-01 to SR-18
 
-| Orca finding | TalkBack result |
-|---|---|
-| SR-03 breadcrumb home link has no name | Confirmed |
-| SR-04 Pay History has no headings | Confirmed |
-| SR-10 cookie banner covers the sign-in page | Confirmed (covers about half the page) |
-| SR-11 inbox does not fit the phone | Confirmed (too narrow to show message titles) |
-| SR-12 same page title everywhere | Confirmed |
-| SR-09 inbox message panel | Not reproduced: opening and closing a message worked well in TalkBack on the local stack. Keep it for the NVDA and VoiceOver passes, which may differ |
-| SR-P1 sign-in error announced (Orca) | **Overturned**: silent in TalkBack, now SR-19. A screen-reader difference: Orca reads alerts inserted with their text, TalkBack does not here |
-
-One TalkBack lead from the day before ("Edit box" on text fields) was withdrawn: correctly labelled
-test fields sound the same on this emulator, so it is not ours.
+| ID | NVDA (Windows, Chrome) | TalkBack (Android, Chrome) | Now |
+|---|---|---|---|
+| SR-01 Client rows | Tab never reaches a row; in browse mode the row reads "clickable" and Enter opens the client | not in scope | **Blocker for keyboard users without a screen reader.** NVDA users have a workaround, but nothing says the row is a link |
+| SR-02 Favourite star | Reads only "clickable"; no name, no Tab stop | not in scope | Confirmed, Serious |
+| SR-03 Breadcrumb home | "dashboard, visited, link" | "dashboard, link" | Confirmed, Moderate |
+| SR-04 Pay History headings | "no next heading" | "Pay History" is plain text | Confirmed, Moderate |
+| SR-05 New Hire levels | level 1, then level 4 twice | not in scope | Confirmed, Minor |
+| SR-06 "Close chat" focus | "Close chat, button" with the chat closed | not reached by swiping | Confirmed on desktop, Moderate |
+| SR-07 App switcher names | "T Time & Labor, button" | not checked | Confirmed, Minor |
+| SR-08 Favourites sort link | "column 1, ▲, link" | not in scope | Confirmed, Moderate |
+| SR-09 Inbox message panel | "Reading pane, region", title as heading, next stop "Message actions"; Escape does not close it | "heading 2, In Reading pane"; Back returns to the list | **Mostly resolved.** The rest is a usability note: the panel sits beside the list and is not a dialog |
+| SR-10 Cookie banner | not checked at phone width | covers 37 of the Email field's 56 px at 411 px wide; with the keyboard open the typing line is hidden | Confirmed, Serious. At 411 px part of the field shows, so 2.4.11 is strictly failed only at 390 px |
+| SR-11 Inbox on a phone | not checked | folders 249 px, messages 161 px of 411; no message title visible, though TalkBack reads them | Confirmed, Serious |
+| SR-12 Page titles | "WorkSight - Google Chrome" everywhere | "Chrome: WorkSight" | Confirmed, Moderate |
+| SR-13 Voucher headings | only three, all level 6 | same | Confirmed, Moderate |
+| SR-14 Payslip rows | with arrows each cell is a nameless "button"; with Tab the row is one run of figures | on a phone each payslip is a labelled card | Confirmed on desktop, Moderate |
+| SR-15 Focus on voucher open and Back | both leave focus on the page body, nothing spoken | reads the whole voucher on open | Confirmed on desktop, Moderate |
+| SR-16 Employee List rows | none can take focus; Tab goes from the last header to "Prev" | not in scope | Confirmed, Blocker by keyboard (NVDA browse-mode Enter works, as SR-01) |
+| SR-17 No heading naming the person or client | "No next heading at level 1" on the employee page; level 1 is the greeting on the client dashboard | not in scope | Confirmed, Minor |
+| SR-18 Account menu | "button" only, opening is silent, no menu items, arrow keys do nothing; Shift+Tab as the first key reached Log Out | its two switches have no names; Log Out easy to reach by swiping | **Lowered to Serious** |
+| SR-P1 Sign-in error | read in full | silent | Fails in TalkBack: SR-20 (newer page), SR-21 (classic page) |
 
 ## 5. Checked and passed
 
 | ID | What | Result |
 |---|---|---|
-| SR-P1 | Sign-in error "Invalid email, password, or account is locked" (4.1.3) | **Overturned by TalkBack, now SR-19.** Orca announced it in full; TalkBack on Android did not. Confirm in NVDA and VoiceOver |
+| SR-P1 | Sign-in error "Invalid email, password, or account is locked" (4.1.3) | **Overturned by TalkBack, now SR-20 and SR-21.** Orca and NVDA read it in full; TalkBack on Android did not. Confirm in JAWS and VoiceOver |
 | SR-P2 | One `<main>` on every page (1.3.1, 2.4.1) | Present on every page walked |
 | SR-P3 | New hire form field labels (4.1.2) | Every field has a label or `aria-label` |
 
@@ -620,7 +635,7 @@ can be checked on iPhone too, but they are optional for that ticket.
 | SR-11 | 1. Open the inbox in portrait. 2. Two-finger swipe up to read all. | The message list is a narrow column; an open message is read in one or two word chunks; content scrolls sideways |
 | SR-12 | 1. Open any page and listen to the first thing read, or tap the tab switcher. | The page is announced as "WorkSight" every time |
 | SR-01, SR-02, SR-05, SR-08 | Internal HR and HR Admin desktop flows: not in WOR-24464. If checked, rotor to Links on `/clients` | Client rows are not links; the star and sort icons have no useful names |
-| SR-P1 | 1. Enter a made-up email, Next. 2. Type a wrong password, Log In. | Fails (SR-19) if VoiceOver does not read "Invalid email, password, or account is locked"; TalkBack did not |
+| SR-P1 | 1. Enter a made-up email, Next. 2. Type a wrong password, Log In. | Fails (SR-20, SR-21) if VoiceOver does not read "Invalid email, password, or account is locked"; TalkBack did not |
 
 ## 7. Next steps
 
